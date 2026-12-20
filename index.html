@@ -1,1 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Good Morning Mi Amor</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    let w, h, cx, cy, heartScale, textY;
+    let heartPoly = [];
+    let rays = [];
+    let snowflakes = [];
+    let progress = 0;
+    const totalSteps = 160;
+    let lastTime = 0;
+
+    const flakeColors = [
+      "rgb(255, 255, 255)",
+      "rgb(255, 191, 224)",
+      "rgb(242, 140, 199)",
+      "rgb(217, 235, 255)",
+    ];
+
+    function heartPoint(ang, scale) {
+      const x = 16 * Math.pow(Math.sin(ang), 3) * scale;
+      const y = (
+        13 * Math.cos(ang)
+        - 5 * Math.cos(2 * ang)
+        - 2 * Math.cos(3 * ang)
+        - Math.cos(4 * ang)
+      ) * scale;
+      return { x: cx + x, y: cy - y };
+    }
+
+    function buildGeometry() {
+      w = canvas.width = window.innerWidth;
+      h = canvas.height = window.innerHeight;
+      cx = w / 2;
+      cy = h / 2 - Math.min(w, h) * 0.03;
+      heartScale = Math.min(w, h) * 0.022;
+      textY = Math.min(cy + 21 * heartScale + 42, h - 42);
+
+      heartPoly = [];
+      const padScale = heartScale * 1.06;
+      for (let k = 0; k < 180; k++) {
+        const ang = (2 * Math.PI * k) / 180;
+        heartPoly.push(heartPoint(ang, padScale));
+      }
+
+      if (rays.length === 0) {
+        for (let step = 0; step <= totalSteps; step++) {
+          const offset = (Math.PI * step) / totalSteps;
+          rays.push({ ang: offset, L: 0.15 + Math.random() * 0.35 });
+          if (offset > 0 && offset < Math.PI) {
+            rays.push({ ang: -offset, L: 0.15 + Math.random() * 0.35 });
+          }
+        }
+      }
+
+      if (snowflakes.length === 0) {
+        for (let i = 0; i < 125; i++) {
+          snowflakes.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: 1.8 + Math.random() * 2.2,
+            vy: 1.2 + Math.random() * 2.4,
+            drift: -0.45 + Math.random() * 0.9,
+            color: flakeColors[Math.floor(Math.random() * flakeColors.length)],
+          });
+        }
+      }
+    }
+
+    function isInsideHeart(px, py) {
+      let inside = false;
+      for (let i = 0, j = heartPoly.length - 1; i < heartPoly.length; j = i++) {
+        const xi = heartPoly[i].x, yi = heartPoly[i].y;
+        const xj = heartPoly[j].x, yj = heartPoly[j].y;
+        const intersect =
+          (yi > py) !== (yj > py) &&
+          px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-9) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function drawHeartRays() {
+      const visibleCount = Math.min(rays.length, Math.floor(progress * 2) + 1);
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+
+      for (let i = 0; i < visibleCount; i++) {
+        const { ang, L } = rays[i];
+        const outer = heartPoint(ang, heartScale);
+        const inner = heartPoint(ang, heartScale * (1 - L));
+
+        const grad = ctx.createLinearGradient(outer.x, outer.y, inner.x, inner.y);
+        grad.addColorStop(0, "rgb(255, 179, 204)");
+        grad.addColorStop(1, "rgb(102, 0, 0)");
+
+        ctx.strokeStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(outer.x, outer.y);
+        ctx.lineTo(inner.x, inner.y);
+        ctx.stroke();
+      }
+    }
+
+    function drawSnowflakes() {
+      for (const p of snowflakes) {
+        p.y += p.vy;
+        p.x += p.drift + 0.35 * Math.sin(p.y * 0.03);
+
+        if (p.y > h) {
+          p.y = -5;
+          p.x = Math.random() * w;
+        }
+        if (p.x < 0) p.x = w;
+        else if (p.x > w) p.x = 0;
+
+        if (!isInsideHeart(p.x, p.y)) {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawText() {
+      if (progress < totalSteps) return;
+
+      const text = "GOOD MORNING MI AMOR";
+      const fontSize = Math.max(15, Math.min(24, w * 0.042));
+      ctx.font = `bold ${fontSize}px "DejaVu Sans", Arial, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      ctx.shadowColor = "rgb(191, 26, 107)";
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = "rgb(255, 97, 173)";
+      ctx.fillText(text, cx, textY);
+
+      ctx.shadowColor = "rgb(255, 130, 190)";
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = "rgb(255, 235, 245)";
+      ctx.fillText(text, cx, textY);
+
+      ctx.shadowBlur = 0;
+
+      const textWidth = ctx.measureText(text).width;
+      const dx1 = textWidth / 2 + 16;
+      const dx2 = dx1 + 12;
+
+      const dots = [
+        { x: cx - dx1, y: textY - 2, r: 2.5, c: "rgb(255, 199, 230)" },
+        { x: cx - dx2, y: textY + 3, r: 1.6, c: "rgb(255, 255, 255)" },
+        { x: cx + dx1, y: textY - 2, r: 2.5, c: "rgb(255, 199, 230)" },
+        { x: cx + dx2, y: textY + 3, r: 1.6, c: "rgb(255, 255, 255)" },
+      ];
+      for (const d of dots) {
+        ctx.fillStyle = d.c;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function animate(ts) {
+      if (!lastTime) lastTime = ts;
+      const dt = ts - lastTime;
+      if (dt > 16) {
+        lastTime = ts;
+        if (progress < totalSteps) {
+          progress += 1;
+        }
+      }
+
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, w, h);
+
+      drawSnowflakes();
+      drawHeartRays();
+      drawText();
+
+      requestAnimationFrame(animate);
+    }
+
+    window.addEventListener("resize", buildGeometry);
+    buildGeometry();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
 
